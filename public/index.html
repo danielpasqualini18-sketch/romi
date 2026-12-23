@@ -16,9 +16,9 @@
   <button data-add="breast"><span data-icon="breast" aria-hidden="true"></span>Breastfeed</button>
   <button data-add="bottle"><span data-icon="bottle" aria-hidden="true"></span>Bottle feed</button>
   <button data-add="nappy"><span data-icon="nappy" aria-hidden="true"></span>Nappy</button>
-  <button data-add="pump"><span data-icon="pump" aria-hidden="true"></span>Express milk</button>
+  <button id="open-medications"><span data-icon="medication" aria-hidden="true"></span>Medication</button>
  </div>
- <div class="actions secondary-actions"><button data-add="weight"><span data-icon="weight" aria-hidden="true"></span>Weigh-in</button><button data-add="vomit"><span data-icon="vomit" aria-hidden="true"></span>Spit-up</button><button data-add="note"><span data-icon="note" aria-hidden="true"></span>Note</button></div>
+ <div class="actions secondary-actions"><button data-add="weight"><span data-icon="weight" aria-hidden="true"></span>Weigh-in</button><button data-add="vomit"><span data-icon="vomit" aria-hidden="true"></span>Spit-up</button><button data-add="pump"><span data-icon="pump" aria-hidden="true"></span>Express milk</button></div>
  <p id="lastfeed" class="last-feed">No breastfeeds recorded</p>
 </section>
 <section id="feed-timer" aria-label="Shared breastfeed timer" hidden></section>
@@ -32,7 +32,7 @@
 <nav class="tabs" aria-label="Tracker views"><button class="active" data-view="timeline">Timeline</button><button data-view="growth">Weight</button><button data-view="trends">Trends</button><button data-view="data">Data</button></nav>
 <section id="timeline" class="view">
  <div class="section-title"><h2>The little things</h2></div>
- <div class="filter-chips" role="group" aria-label="Filter timeline"><button class="selected" aria-pressed="true" data-filter="all">All</button><button aria-pressed="false" data-filter="breast">Breast</button><button aria-pressed="false" data-filter="bottle">Bottle feed</button><button aria-pressed="false" data-filter="nappy">Nappies</button><button aria-pressed="false" data-filter="pump">Express milk</button><button aria-pressed="false" data-filter="vomit">Spit-up</button><button aria-pressed="false" data-filter="weight">Weigh-in</button><button aria-pressed="false" data-filter="note">Notes</button></div>
+ <div class="filter-chips" role="group" aria-label="Filter timeline"><button class="selected" aria-pressed="true" data-filter="all">All</button><button aria-pressed="false" data-filter="breast">Breast</button><button aria-pressed="false" data-filter="bottle">Bottle feed</button><button aria-pressed="false" data-filter="nappy">Nappies</button><button aria-pressed="false" data-filter="medication">Medication</button><button aria-pressed="false" data-filter="pump">Express milk</button><button aria-pressed="false" data-filter="vomit">Spit-up</button><button aria-pressed="false" data-filter="weight">Weigh-in</button></div>
  <div id="entries"></div><button id="more" class="full-button" hidden>Show more</button>
 </section>
 <section id="growth" class="view" hidden>
@@ -47,6 +47,7 @@
  <div class="tools"><button id="export">Download JSON backup</button><button id="csv">Download CSV</button><label class="file-button">Restore JSON backup<input type="file" id="restore" accept=".json,application/json" hidden></label></div>
  <p class="subtle">New installations start empty. Matching IDs are preserved when restoring a backup.</p>
  <p class="subtle" id="data-zone"></p>
+ <p id="offline-status" class="offline-status" role="status"></p><p class="subtle">Without a connection you can log everything, time feeds and tick off doses. Entries wait on this phone and sync when Romi is open with a connection. Changing entries that have already synced, and adding or editing medications, needs a connection.</p>
 </section>
 <footer>Made for the beautiful, blurry days.<span>A record keeper, not medical advice.</span></footer>
 </main>
@@ -57,6 +58,7 @@
   <div id="feed-mode" class="feed-mode" hidden><button type="button" data-feed-mode="timer">Time a feed</button><button type="button" data-feed-mode="manual">Log a feed</button></div>
   <div id="timer-start-options" hidden><p id="timer-last-breast" class="timer-last-breast" aria-live="polite"></p><div class="timer-buttons"><button type="button" class="primary" data-start-feed="left"><span data-icon="timer-left" aria-hidden="true"></span>Start left</button><button type="button" class="primary" data-start-feed="right"><span data-icon="timer-right" aria-hidden="true"></span>Start right</button></div></div>
   <div id="weight-conditions" hidden><input type="hidden" id="weight-mode" value="weight"><div class="feed-mode"><button type="button" data-weight-mode="weight">Weight</button><button type="button" data-weight-mode="weighted-feed">Weighted feed</button></div><div id="weighted-after-field" hidden><label for="weight-before">Before feed · grams</label><input id="weight-before" type="number" min="1" max="30000" inputmode="numeric"><label for="weight-after">After feed · grams</label><input id="weight-after" type="number" min="1" max="30000" inputmode="numeric"><p id="weighted-difference" role="status" aria-live="polite"></p><label for="weighted-session">Link to breastfeed (optional)</label><select id="weighted-session"><option value="">No linked session</option></select><small class="subtle">Estimate uses approximately 1 ml per gram of weight change. Use the same scale and unchanged clothing for both measurements.</small></div></div>
+  <div id="dose-field" hidden><p id="dose-name" class="dose-name"></p><p id="dose-warning" class="warning" role="status" aria-live="polite" hidden></p></div>
   <div id="when-field" class="when-field"><label for="at" id="time-zone-label">When</label><div class="time-row"><input id="at" type="datetime-local" required><button type="button" id="now">Now</button></div></div>
   <fieldset id="date-only-field" class="choice-field"><legend>Weigh-in timing</legend><div class="choices checks"><label><input id="date-only" type="checkbox"><span>Exact time not recorded</span></label></div></fieldset>
   <fieldset id="side-field" class="choice-field"><legend>Which breast?</legend><input type="hidden" id="side"><div class="choices">
@@ -86,6 +88,25 @@
   <p id="form-error" class="error" role="alert"></p>
  </div>
  <div class="sheet-footer"><button type="button" id="delete" class="danger">Delete</button><button type="submit" id="save" class="primary">Save entry</button></div>
+</form>
+</dialog>
+<dialog id="medication-dialog" class="entry-sheet">
+<form id="medication-form" novalidate>
+ <div class="sheet-heading"><h2 id="medication-title">Medication</h2><button type="button" id="medication-close" class="icon-button" aria-label="Close">✕</button></div>
+ <div class="sheet-body">
+  <div id="medication-mode" class="feed-mode"><button type="button" data-medication-mode="list">Give a dose</button><button type="button" data-medication-mode="form">New medication</button></div>
+  <div id="medication-list"></div>
+  <div id="medication-fields" class="medication-fields" hidden>
+   <label for="medication-name">Name</label><input id="medication-name" type="text" maxlength="80" autocomplete="off">
+   <label for="medication-dose">Amount each time</label><input id="medication-dose" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 2.5 ml">
+   <label for="medication-times">Times a day</label><input id="medication-times" type="number" inputmode="numeric" min="1" max="12" step="1">
+   <div class="amount-presets four"><button type="button" data-fill="medication-times" data-value="1">1</button><button type="button" data-fill="medication-times" data-value="2">2</button><button type="button" data-fill="medication-times" data-value="3">3</button><button type="button" data-fill="medication-times" data-value="4">4</button></div>
+   <label for="medication-hours">Minimum hours between doses</label><input id="medication-hours" type="number" inputmode="decimal" min="0" max="72" step="any" placeholder="No minimum">
+   <div class="amount-presets four"><button type="button" data-fill="medication-hours" data-value="4">4h</button><button type="button" data-fill="medication-hours" data-value="6">6h</button><button type="button" data-fill="medication-hours" data-value="8">8h</button><button type="button" data-fill="medication-hours" data-value="12">12h</button></div>
+  </div>
+  <p id="medication-error" class="error" role="alert"></p>
+ </div>
+ <div id="medication-footer" class="sheet-footer" hidden><button type="button" id="medication-stop" class="danger">Stop</button><button type="submit" id="medication-save" class="primary">Save medication</button></div>
 </form>
 </dialog>
 <dialog id="import-dialog"><h2>A look back</h2><div id="import-details"></div><div class="form-actions"><button id="cancel-import">Cancel</button><button id="confirm-import" class="primary">Import records</button></div></dialog>

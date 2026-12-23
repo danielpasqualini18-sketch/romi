@@ -1,7 +1,9 @@
 import {dailyWeightTrend} from './weight-trend.js';
 import {scaleName} from './scales.js';
 import {calendarDate} from './dates.js';
-export const TYPES = ['breast','bottle','pump','nappy','weight','note','vomit'];
+import {dayKey} from './timezone.js';
+import {validateDose} from './medications.js';
+export const TYPES = ['breast','bottle','pump','nappy','weight','note','vomit','medication'];
 export function validate(e,timeZone='UTC') {
  if (!e || !TYPES.includes(e.type) || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id)) throw Error('Invalid record');
  if (typeof e.at !== 'string' || !/^\d{4}-\d\d-\d\dT/.test(e.at) || !Number.isFinite(Date.parse(e.at))) throw Error('Choose a valid date and time');
@@ -23,7 +25,7 @@ export function validate(e,timeZone='UTC') {
  for(const key of ['duration_seconds','left_seconds','right_seconds']){const n=e[key]==null||e[key]===''?null:Number(e[key]);if(n!==null&&(!Number.isInteger(n)||n<0||n>86400))throw Error('Duration must be between 0 and 1,440 minutes.');durations[key]=e.type==='breast'?n:null;}
  if(durations.duration_seconds===null&&(durations.left_seconds!==null||durations.right_seconds!==null))throw Error('Enter the total duration.');
  if((durations.left_seconds||0)+(durations.right_seconds||0)>(durations.duration_seconds||0))throw Error('Left and right time cannot exceed the total.');
- return {...durations,weight_context,scale:scaleName(e),id:e.id, at:new Date(e.at).toISOString(), type:e.type, value, side:e.side||'', wet:e.type==='nappy'&&e.wet?1:0, poo:e.type==='nappy'&&e.poo?1:0, notes:e.notes, date_only:e.type==='weight'&&e.date_only?1:0, vomit_size:e.type==='vomit'?e.vomit_size:'', milk:e.type==='bottle'?e.milk||'':'', wet_size:e.type==='nappy'&&e.wet?e.wet_size||'':'', poo_size:e.type==='nappy'&&e.poo?e.poo_size||'':'', revision:Number.isInteger(e.revision)&&e.revision>0?e.revision:0};
+ return {...durations,medication:e.type==='medication'?validateDose(e.medication):'',weight_context,scale:scaleName(e),id:e.id, at:new Date(e.at).toISOString(), type:e.type, value, side:e.side||'', wet:e.type==='nappy'&&e.wet?1:0, poo:e.type==='nappy'&&e.poo?1:0, notes:e.notes, date_only:e.type==='weight'&&e.date_only?1:0, vomit_size:e.type==='vomit'?e.vomit_size:'', milk:e.type==='bottle'?e.milk||'':'', wet_size:e.type==='nappy'&&e.wet?e.wet_size||'':'', poo_size:e.type==='nappy'&&e.poo?e.poo_size||'':'', revision:Number.isInteger(e.revision)&&e.revision>0?e.revision:0};
 }
 export function totals(events) {
  const t = {breastSeconds:0,timedBreast:0,breast:0,bottles:0,bottleMl:0,unknownBottles:0,pumps:0,pumpMl:0,unknownPumps:0,wet:0,poo:0,nappies:0,formulaMl:0,ebmMl:0,unspecifiedMl:0,wetSmall:0,wetMedium:0,wetHeavy:0,wetUnspecified:0,pooSmall:0,pooMedium:0,pooBig:0,pooUnspecified:0,vomit:0,vomitSmall:0,vomitBig:0};
@@ -42,10 +44,10 @@ export function stats(events, end=Date.now()) {
  const days=valid.length?Math.max((end-Date.parse(valid[0].at))/86400000,1):1;
  return {all:totals(valid),recent:totals(recent),days,first:valid[0]?.at,start,end};
 }
-export function daily(events,timeZone='UTC') {
+export function daily(events,timeZone='UTC',homeZone=timeZone) {
  const days = new Map();
  for (const e of events.filter(e=>!e.deleted)) {
-  const day = calendarDate(e.at,timeZone);
+  const day = dayKey(e,timeZone,homeZone);
   if(!days.has(day))days.set(day,[]); days.get(day).push(e);
  }
  return [...days].sort(([a],[b])=>b.localeCompare(a)).map(([day,rows])=>({day,...totals(rows)}));
@@ -58,12 +60,12 @@ export function periodTotals(events, days, end = Date.now()) {
 }
 
 // Rates are calculated between consecutive recorded weigh-ins using elapsed time.
-export function weightTrend(events, end = Date.now(),timeZone='UTC') {
+export function weightTrend(events, end = Date.now(),timeZone='UTC',homeZone=timeZone) {
  const rows = events.filter(e => !e.deleted && e.type === 'weight' && !e.weight_context?.includes('weighted-feed') && Number(e.value) > 0 && Number.isFinite(Number(e.value)) && Number.isFinite(Date.parse(e.at)) && Date.parse(e.at) <= end)
   .sort((a,b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
  return rows.map((row, index) => {
   const previous = rows[index - 1];
-  const dayStamp=e=>Date.parse(calendarDate(e.at,timeZone));
+  const dayStamp=e=>Date.parse(dayKey(e,timeZone,homeZone));
   const calendarDays=!!(row.date_only||previous?.date_only);
   const elapsedDays = previous ? (calendarDays ? (dayStamp(row)-dayStamp(previous))/86400000 : (Date.parse(row.at)-Date.parse(previous.at))/86400000) : null;
   const gain = previous ? Number(row.value) - Number(previous.value) : null;
@@ -72,6 +74,6 @@ export function weightTrend(events, end = Date.now(),timeZone='UTC') {
 }
 
 // Daily means and an equally weighted linear trend over seven calendar dates.
-export function weightWeek(events,end=Date.now(),timeZone='UTC'){
- return dailyWeightTrend(weightTrend(events,end,timeZone),timeZone);
+export function weightWeek(events,end=Date.now(),timeZone='UTC',homeZone=timeZone){
+ return dailyWeightTrend(weightTrend(events,end,timeZone,homeZone),timeZone,homeZone);
 }

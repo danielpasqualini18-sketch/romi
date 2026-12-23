@@ -1,5 +1,6 @@
 import {validate} from '../public/model.js';
 import {transition} from '../public/timer.js';
+import {validateMedication} from '../public/medications.js';
 let keyCache;
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -30,7 +31,7 @@ export function configuration(env){
  return {babyName:env.BABY_NAME?.trim()||'Baby',timeZone};
 }
 function statement(db,e) {
- return db.prepare(`INSERT INTO events(id,at,type,value,side,wet,poo,notes,milk,wet_size,poo_size,vomit_size,date_only,duration_seconds,left_seconds,right_seconds,scale,weight_context) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind(e.id,e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context);
+ return db.prepare(`INSERT INTO events(id,at,type,value,side,wet,poo,notes,milk,wet_size,poo_size,vomit_size,date_only,duration_seconds,left_seconds,right_seconds,scale,weight_context,medication) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind(e.id,e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context,e.medication);
 }
 export async function handle(request,env) {
  if(!await authorized(request,env))return new Response('Private family tracker. Configure Cloudflare Access and sign in to continue.',{status:401});
@@ -58,8 +59,8 @@ export async function handle(request,env) {
     if(current.status!=='paused'||data.record?.id!==current.id)return json({error:'Pause the active feed before saving.'},409);
     const e=validate({...data.record,id:current.id,type:'breast'},config.timeZone);
     if(e.duration_seconds===null)throw Error('Review the feed duration before saving.');
-    const columns='id,at,type,value,side,wet,poo,notes,milk,wet_size,poo_size,vomit_size,date_only,duration_seconds,left_seconds,right_seconds,scale,weight_context';
-    const values=[e.id,e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context];
+    const columns='id,at,type,value,side,wet,poo,notes,milk,wet_size,poo_size,vomit_size,date_only,duration_seconds,left_seconds,right_seconds,scale,weight_context,medication';
+    const values=[e.id,e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context,e.medication];
     const result=await env.DB.batch([
      env.DB.prepare(`INSERT INTO events(${columns}) SELECT ${values.map(()=>'?').join(',')} FROM feed_timer WHERE singleton=1 AND revision=? ON CONFLICT(id) DO NOTHING`).bind(...values,current.revision),
      env.DB.prepare(`UPDATE feed_timer SET state='{"status":"idle"}',revision=revision+1 WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM events WHERE id=?)`).bind(current.revision,e.id)
@@ -74,6 +75,19 @@ export async function handle(request,env) {
     if(!result.meta.changes)return json({error:'The timer changed on another phone. Refreshed; please try again.'},409);
    }
    return json({ok:true,timer:await read(),serverNow:Date.now()});
+  }
+  if(url.pathname==='/api/medications' && request.method==='GET')return json({medications:(await env.DB.prepare('SELECT * FROM medications ORDER BY name COLLATE NOCASE').all()).results});
+  if(url.pathname==='/api/medications' && request.method==='POST') {
+   const data=await request.json(),rows=Array.isArray(data)?data:[data];
+   if(!rows.length||rows.length>200)return json({error:'Save 1–200 medications at a time'},400);
+   await env.DB.batch(rows.map(validateMedication).map(m=>env.DB.prepare('INSERT INTO medications(id,name,dose,times_per_day,min_hours,active) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(m.id,m.name,m.dose,m.times_per_day,m.min_hours,m.active)));
+   return json({ok:true});
+  }
+  if(url.pathname.startsWith('/api/medications/') && request.method==='PUT') {
+   const data=await request.json(),m=validateMedication({...data,id:decodeURIComponent(url.pathname.split('/')[3]||'')});
+   if(!m.revision)return json({error:'Missing revision'},400);
+   const result=await env.DB.prepare('UPDATE medications SET name=?,dose=?,times_per_day=?,min_hours=?,active=?,revision=revision+1 WHERE id=? AND revision=?').bind(m.name,m.dose,m.times_per_day,m.min_hours,m.active,m.id,m.revision).run();
+   return result.meta.changes?json({ok:true}):json({error:'This medication changed on another phone. Close and try again.'},409);
   }
   if(url.pathname==='/api/events' && request.method==='GET') {
    const result=await env.DB.prepare('SELECT * FROM events WHERE deleted=0 ORDER BY at DESC').all();return json({events:result.results});
@@ -91,7 +105,7 @@ export async function handle(request,env) {
    const data=await request.json();if(!Number.isInteger(data.revision)||data.revision<1)return json({error:'Missing revision'},400);
    let result;
    if(request.method==='DELETE')result=await env.DB.prepare("UPDATE events SET deleted=1,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=? AND deleted=0").bind(id,data.revision).run();
-   else {const e=validate({...data,id},config.timeZone);result=await env.DB.prepare("UPDATE events SET at=?,type=?,value=?,side=?,wet=?,poo=?,notes=?,milk=?,wet_size=?,poo_size=?,vomit_size=?,date_only=?,duration_seconds=?,left_seconds=?,right_seconds=?,scale=?,weight_context=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=? AND deleted=0").bind(e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context,id,data.revision).run();}
+   else {const e=validate({...data,id},config.timeZone);result=await env.DB.prepare("UPDATE events SET at=?,type=?,value=?,side=?,wet=?,poo=?,notes=?,milk=?,wet_size=?,poo_size=?,vomit_size=?,date_only=?,duration_seconds=?,left_seconds=?,right_seconds=?,scale=?,weight_context=?,medication=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=? AND deleted=0").bind(e.at,e.type,e.value,e.side,e.wet,e.poo,e.notes,e.milk,e.wet_size,e.poo_size,e.vomit_size,e.date_only,e.duration_seconds,e.left_seconds,e.right_seconds,e.scale,e.weight_context,e.medication,id,data.revision).run();}
    return result.meta.changes?json({ok:true}):json({error:'This entry changed on another device. Refresh and try again.'},409);
   }
   return json({error:'Not found'},404);

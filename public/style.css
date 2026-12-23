@@ -57,3 +57,13 @@ dialog:focus{outline:none}@media(hover:none){.icon-button:hover{background:trans
 #weighted-after-field input{width:100%;margin:8px 0 20px}#weighted-difference{font-size:24px;font-weight:700;color:var(--sand);margin:8px 0}#weight-conditions .feed-mode{margin-bottom:22px}
 
 #weighted-session{display:block;width:100%;min-height:48px;margin:8px 0 12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#1c1c1b;color:var(--cream);font:inherit}#weighted-difference{font-size:21px}
+
+
+/* Medication sheet */
+.medication-card{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:16px;margin-bottom:14px}.medication-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.medication-top h3{font-size:19px;margin:0;overflow-wrap:anywhere}.medication-top p{margin:4px 0 0}.medication-top button{font-size:13px;padding:8px 14px}
+.dose-since{margin:14px 0 0;font-size:15px;color:var(--muted)}.dose-since strong{font-size:27px;color:var(--sand);margin-right:4px}.dose-since small{display:block;font-size:12px}.dose-wait,.dose-ok{margin:10px 0 0;padding:10px 13px;border-radius:12px;font-size:14px}.dose-wait{background:#4a3426;color:#f6c9a4}.dose-ok{background:#2b362b;color:#c3d6b5}
+.dose-ticks{list-style:none;display:flex;flex-wrap:wrap;gap:14px;padding:0;margin:16px 0 0}.dose-ticks li{display:grid;justify-items:center;gap:5px;min-width:46px}.dose-ticks span{width:38px;height:38px;display:grid;place-items:center;border:2px solid var(--line);border-radius:50%;font-size:19px;font-weight:700}.dose-ticks .done span{background:var(--sand);border-color:var(--sand);color:var(--ink)}.dose-ticks small{font-size:12px;color:var(--muted)}
+.medication-fields label{display:block;font-size:15px;font-weight:600;margin:20px 0 9px}.medication-fields label:first-child{margin-top:0}.medication-fields input{width:100%}.medication-fields .amount-presets{margin-top:9px}.amount-presets.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.medication-stopped{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px;color:var(--muted)}.dose-name{font-size:21px;font-weight:700;color:var(--sand);margin:0 0 14px;overflow-wrap:anywhere}#dose-warning{margin:0 0 18px;color:#f6c9a4}
+
+.offline-status{font-size:15px;color:var(--sand)}

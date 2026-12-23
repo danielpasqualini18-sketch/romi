@@ -18,7 +18,10 @@ See the licensing history below for earlier MIT releases.
   pause/resume, side switching and review before saving.
 - Bottles: expressed breast milk or formula, with ml offered.
 - Pumping: expressed quantity in ml.
-- Nappies: wet light / medium / heavy, dirty small / large, or both in one change.
+- Medication: name, amount, times a day and minimum hours between doses. Tick off
+  each dose with its time, see how long since the last one, and get a warning (never a
+  block) when a dose is early or over the daily count.
+- Nappies: wet light / medium / heavy, dirty small / medium / large, or both in one change.
 - Spit-up: small / large.
 - Weight in grams, including date-only measurements, and notes.
 
@@ -93,7 +96,7 @@ Open **`wrangler.jsonc`** and set:
 | `d1_databases[0].database_id` | The full database UUID returned by the create command |
 | `d1_databases[0].binding` | Keep **`DB`** |
 | `vars.BABY_NAME` | The name shown in your private dashboard, or leave `Baby` |
-| `vars.TIME_ZONE` | An IANA timezone such as `Europe/London`, `America/New_York` or `UTC` |
+| `vars.TIME_ZONE` | Your home IANA timezone, such as `Europe/London`, `America/New_York` or `UTC`. Anchors weigh-ins logged without a time |
 
 Keep `assets.run_worker_first: true`, `workers_dev: true` and
 `preview_urls: false`. Leave the two Access identifiers blank for this initial
@@ -169,8 +172,7 @@ Access policy and Worker allowlist in sync when adding or removing caregivers.
 
 - Open the Worker URL in a private browser window. It should ask for an email and
   send a login code; it should not require a caregiver to create a Cloudflare account.
-- An allowed caregiver should reach an empty dashboard with the configured name and
-  timezone. A different email must not reach the app.
+- An allowed caregiver should reach an empty dashboard with the configured name. A different email must not reach the app.
 - Log one test entry, open the app on a second signed-in device and confirm it appears.
   Delete the test record after checking; record deletion is a soft delete.
 - Start a feed timer on one device and pause/finish it from the other. Visible pages
@@ -179,8 +181,8 @@ Access policy and Worker allowlist in sync when adding or removing caregivers.
 - Export a first JSON backup and store it privately.
 
 On iPhone: open the protected app in **Safari → Share → Add to Home Screen**.
-This is a web app shortcut; it is not an App Store app and does not provide offline
-background sync or a Lock Screen timer.
+This is a web app shortcut; it is not an App Store app. Offline entries sync while the
+app is open, not in the background, and there is no Lock Screen timer.
 
 ## Optional: use your own domain
 
@@ -219,9 +221,10 @@ hosting is an explicit action by each installation's owner.
 - One shared baby dataset per deployment; there is no public signup or isolation
   between multiple families inside one database. Every allowed caregiver has the
   same ability to view, add, edit, export and soft-delete that family's records.
-- Timestamps are stored in UTC; display, input and calendar days use `TIME_ZONE`,
-  not the phone's timezone. Choose it before logging. Changing it changes calendar
-  grouping. DST spring-forward gaps are rejected; repeated fall-back local times
+- Timestamps are stored in UTC. Display, input and calendar days follow each phone's
+  current timezone, so they change when you travel, including for older entries.
+  Weigh-ins without a recorded time keep their date in `TIME_ZONE`; choose it before
+  logging. DST spring-forward gaps are rejected; repeated fall-back local times
   resolve to the earlier occurrence. Exact UTC timestamps remain in JSON exports.
 - Rolling recap windows are `(start, end]`. Sessions and their full duration belong
   to the window containing their start timestamp; sessions are not split at midnight
@@ -233,10 +236,13 @@ hosting is an explicit action by each installation's owner.
   review leaves the timer paused. Review unexpectedly long feeds before saving.
   Concurrent edits use revisions, and finished timer saves are idempotent. Active
   timers are not completed feeds and are not included in record exports.
-- Connectivity is required to save, sync, start, switch or pause. Failed saves leave
-  the form open. A running timer keeps accruing time while offline until a successful
-  server action; correct the duration at review if needed. There are no reminders,
-  notifications, feed-duration limits or offline write queue.
+- After one visit with a connection the app opens offline; the Data tab shows whether
+  this phone is ready. New entries, doses and feed timers are kept on the phone and
+  sync when the app is next open online. A feed timed offline stays on that phone until
+  it is saved. Changing synced entries, and adding or editing medications, needs a
+  connection. Two offline phones cannot see each other's entries or doses.
+- Medication screens repeat what caregivers entered. They do not check doses,
+  interactions or intervals, and there are no reminders or notifications.
 - New bottles require type and ml; new nappies require selected sizes. Wet nappy
   recaps count all logged wet nappies, with the size breakdown shown separately.
   The app does not calculate heavy-nappy equivalents. Old/imported
@@ -301,7 +307,7 @@ terracotta palette is retained.
 
 Weight trend: all readings on each local calendar date are averaged. The slope of an equally weighted straight-line fit through those daily means gives g/day, over the seven dates ending at the latest weigh-in. Missing days are not filled. At least two recorded dates are required. Coverage and mixed-scale status are shown; averaging does not calibrate different scales.
 
-Daily-use tools: the last-activity strip shows elapsed time and breast side. Saved entries can be edited or deleted from the timeline. New manual records are saved to a persistent local queue before syncing, retried with the same ID, and shown as waiting to sync. Previously loaded records and the app shell support offline reopening after the service worker has installed; first use needs a connection. Existing-record edits and shared timer commands need a connection. Local backups include queued records; keep the phone/browser profile private and do not clear website data with pending entries.
+Daily-use tools: the last-activity strip shows elapsed time and breast side. Saved entries can be edited or deleted from the timeline. New manual records are saved to a persistent local queue before syncing, retried with the same ID, and shown as waiting to sync. Previously loaded records and the app shell support offline reopening after the service worker has installed; first use needs a connection. Edits to synced records need a connection. Local backups include queued records; keep the phone/browser profile private and do not clear website data with pending entries.
 
 Weigh-ins support optional naked/clothed conditions. Weighted-feed mode stores before/after grams together and displays the gram difference without estimating milk volume. These records remain in the activity timeline and backups but are excluded from growth readings and trends.
 
