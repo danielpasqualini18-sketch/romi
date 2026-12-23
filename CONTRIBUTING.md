@@ -6,6 +6,8 @@ Romi is an early, self-hosted project. Start with a small issue or pull request.
 2. Start with `npm run dev`; create only fictional test records locally.
 3. Run `npm test` and `npm run build:check` before submitting.
 4. Document changed setup steps, schema migrations and data behaviour.
+5. When adding a file to `public`, list it in `public/sw.js` and bump its cache version.
+   Never list a path that redirects, such as `/index.html`: it stops offline use entirely.
 
 Do not commit personal records, exports, local databases, private Wrangler
 configuration, Access identifiers, caregiver email lists or API credentials. Do not

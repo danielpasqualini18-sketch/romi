@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {stats,totals,validate} from '../public/model.js';
 import worker,{authorized} from '../src/worker.js';
 const make=(type,at='2025-10-26T10:00:00Z',extra={})=>({id:crypto.randomUUID(),type,at,value:null,notes:'',...extra});
-function environment(){const db=new DatabaseSync(':memory:');for(const name of ['0001_initial.sql','0002_weight_scales.sql','0003_weight_conditions.sql'])db.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));const wrap=(sql,args=[])=>({bind(...a){return wrap(sql,a);},async run(){const r=db.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}};},async all(){return {results:db.prepare(sql).all(...args)};}});return {LOCAL_DEV:'true',DB:{prepare:wrap,async batch(statements){db.exec('BEGIN');try{const r=[];for(const s of statements)r.push(await s.run());db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}}},ASSETS:{fetch:async()=>new Response('asset')}};}
+function environment(){const db=new DatabaseSync(':memory:');for(const name of ['0001_initial.sql','0002_weight_scales.sql','0003_weight_conditions.sql','0004_medications.sql'])db.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));const wrap=(sql,args=[])=>({bind(...a){return wrap(sql,a);},async run(){const r=db.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}};},async all(){return {results:db.prepare(sql).all(...args)};}});return {LOCAL_DEV:'true',DB:{prepare:wrap,async batch(statements){db.exec('BEGIN');try{const r=[];for(const s of statements)r.push(await s.run());db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}}},ASSETS:{fetch:async()=>new Response('asset')}};}
 const req=(path,method='GET',body,origin='http://localhost')=>new Request('http://localhost'+path,{method,headers:body?{'Content-Type':'application/json',Origin:origin}:{},body:body?JSON.stringify(body):undefined});
 test('combined nappy counts once as a change and once in both categories',()=>{const t=totals([make('nappy',undefined,{wet:1,poo:1,wet_size:'heavy',poo_size:'small'})]);assert.equal(t.nappies,1);assert.equal(t.wet,1);assert.equal(t.poo,1);assert.equal(t.wetHeavy,1);assert.equal(t.pooSmall,1);});
 test('unknown bottle volume stays unknown and EBM/formula remain separate',()=>{const t=totals([make('bottle',undefined,{value:30,milk:'ebm'}),make('bottle',undefined,{value:40,milk:'formula'}),make('bottle')]);assert.equal(t.bottleMl,70);assert.equal(t.ebmMl,30);assert.equal(t.formulaMl,40);assert.equal(t.unknownBottles,1);});
@@ -155,4 +155,28 @@ test('medium dirty nappies persist through create, edit and backup restore and c
  let row=(await(await worker.fetch(req('/api/events'),env)).json()).events[0];assert.equal(row.poo_size,'medium');let counts=totals([row]);assert.equal(counts.pooMedium,1);assert.equal(counts.pooUnspecified,0);assert.equal(counts.poo,1);assert.equal(counts.nappies,1);assert.equal(counts.wetMedium,1);
  assert.equal((await worker.fetch(req('/api/events/'+row.id,'PUT',{...row,poo_size:'big'}),env)).status,200);row=(await(await worker.fetch(req('/api/events'),env)).json()).events[0];assert.equal(row.poo_size,'big');
  const restored=environment();assert.equal((await worker.fetch(req('/api/events','POST',[record]),restored)).status,200);row=(await(await worker.fetch(req('/api/events'),restored)).json()).events[0];assert.equal(row.poo_size,'medium');
+});
+
+test('medications save, edit, stop and reject stale edits; doses round trip as events',async()=>{
+ const env=environment(),call=async(...a)=>worker.fetch(req(...a),env),list=async()=>(await(await call('/api/medications')).json()).medications;
+ const med={id:'med-1',name:'Test medicine',dose:'2.5 ml',times_per_day:3,min_hours:6};
+ assert.equal((await call('/api/medications','POST',med)).status,200);await call('/api/medications','POST',{...med,name:'Retry'});
+ let [row]=await list();assert.equal(row.name,'Test medicine');assert.equal(row.active,1);
+ assert.equal((await call('/api/medications/med-1','PUT',{...row,active:0})).status,200);assert.equal((await call('/api/medications/med-1','PUT',row)).status,409);
+ [row]=await list();assert.equal(row.active,0);assert.equal((await call('/api/medications','POST',{...med,id:'x',dose:''})).status,400);
+ const dose=make('medication',undefined,{medication:JSON.stringify({id:'med-1',name:'Test medicine',dose:'2.5 ml'})});
+ assert.equal((await call('/api/events','POST',dose)).status,200);assert.equal((await call('/api/events','POST',make('medication'))).status,400);
+ const [saved]=(await(await call('/api/events')).json()).events;assert.equal(JSON.parse(saved.medication).dose,'2.5 ml');
+ assert.equal((await call('/api/events/'+dose.id,'PUT',{...saved,notes:'With milk'})).status,200);
+});
+test('medication migration keeps every existing record and column',()=>{
+ const db=new DatabaseSync(':memory:'),dir=new URL('../migrations/',import.meta.url),files=readdirSync(dir).sort();
+ for(const f of files.filter(f=>f<'0004'))db.exec(readFileSync(new URL(f,dir),'utf8'));
+ db.exec("INSERT INTO events(id,at,type,value,notes,scale,weight_context,date_only,revision) VALUES('w','2025-01-01T00:00:00Z','weight',3500,'Fictional','Home','{}',1,4)");
+ db.exec("INSERT INTO events(id,at,type,side,duration_seconds,left_seconds,right_seconds,deleted) VALUES('b','2025-01-02T00:00:00Z','breast','both',900,600,300,1)");
+ db.exec("INSERT INTO events(id,at,type,wet,poo,wet_size,poo_size) VALUES('n','2025-01-03T00:00:00Z','nappy',1,1,'heavy','medium')");
+ const before=db.prepare('SELECT * FROM events ORDER BY id').all();
+ db.exec(readFileSync(new URL('0004_medications.sql',dir),'utf8'));
+ const after=db.prepare('SELECT * FROM events ORDER BY id').all();assert.equal(after.length,3);
+ assert.deepEqual(after.map(({medication,...e})=>e),before.map(e=>({...e})));
 });
