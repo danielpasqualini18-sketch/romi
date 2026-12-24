@@ -1,5 +1,5 @@
 // '/index.html' must stay out of this list: the host redirects it to '/', and a redirect aborts the whole install.
-const CACHE='romi-offline-v9';const ASSETS=["/", "/scales.js", "/feed-reminder.js", "/offline.js", "/app.js", "/model.js", "/motion.js", "/icons.js", "/weight-trend.js", "/refresh-ui.js", "/timer.js", "/local-timer.js", "/dates.js", "/timezone.js", "/medications.js", "/weighted-feed.js", "/style.css", "/fonts/fraunces.ttf", "/fonts/atkinson-regular.ttf", "/fonts/atkinson-bold.ttf", "/icon.svg", "/manifest.webmanifest"];
+const CACHE='romi-offline-v10';const ASSETS=["/", "/scales.js", "/feed-reminder.js", "/offline.js", "/app.js", "/model.js", "/motion.js", "/icons.js", "/weight-trend.js", "/refresh-ui.js", "/timer.js", "/local-timer.js", "/dates.js", "/timezone.js", "/medications.js", "/weighted-feed.js", "/style.css", "/fonts/fraunces.ttf", "/fonts/atkinson-regular.ttf", "/fonts/atkinson-bold.ttf", "/icon.svg", "/manifest.webmanifest"];
 // A weak connection counts as no connection after this long.
 const PATIENCE=4000;
 // Pages opened from the saved copy keep using it, so one load never mixes two app versions.
