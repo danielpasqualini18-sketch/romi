@@ -20,7 +20,9 @@ See the licensing history below for earlier MIT releases.
 - Pumping: expressed quantity in ml.
 - Medication: name, amount, times a day and minimum hours between doses. Tick off
   each dose with its time, see how long since the last one, and get a warning (never a
-  block) when a dose is early or over the daily count.
+  block) when a dose is early or over the daily count. A day stays open until
+  every dose is ticked or skipped, so a dose just after midnight still counts for the
+  day before.
 - Nappies: wet light / medium / heavy, dirty small / medium / large, or both in one change.
 - Spit-up: small / large.
 - Weight in grams, including date-only measurements, and notes.

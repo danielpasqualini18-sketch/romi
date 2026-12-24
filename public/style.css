@@ -67,3 +67,5 @@ dialog:focus{outline:none}@media(hover:none){.icon-button:hover{background:trans
 .medication-stopped{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px;color:var(--muted)}.dose-name{font-size:21px;font-weight:700;color:var(--sand);margin:0 0 14px;overflow-wrap:anywhere}#dose-warning{margin:0 0 18px;color:#f6c9a4}
 
 .offline-status{font-size:15px;color:var(--sand)}
+
+.dose-late{margin:14px 0 0;padding:11px 13px;border:1px solid var(--sand);border-radius:12px;font-size:14px;line-height:1.5}.dose-late strong{display:block;color:var(--sand)}.dose-ticks .skipped span{border-style:dashed;color:var(--muted)}.dose-skip{margin-top:10px;background:transparent;color:var(--muted);font-size:15px}.dose-day{margin:-8px 0 14px;font-size:14px}
